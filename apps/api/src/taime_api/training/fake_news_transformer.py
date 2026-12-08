@@ -120,9 +120,17 @@ def _find_file(dataset_path: Path, name: str) -> Path | None:
     return None
 
 
+# The "True" articles open with a Reuters dateline ("WASHINGTON (Reuters) - ") that
+# the "Fake" ones never carry, so leaving it in lets the classifier label by source
+# marker instead of content. Strip the leading dateline, then any marker left after
+# a correction note that precedes it.
+_REUTERS_DATELINE = re.compile(r"^[^()\n]{0,120}?\(Reuters\)\s*[-–—]?\s*")
+_REUTERS_MARKER = re.compile(r"\s*\(Reuters\)\s*[-–—]?\s*")
+
+
 def _clean_reuters_prefix(text: str) -> str:
-    pattern = r"^[A-Z]+\\s\\[[^\\]]+\\]\\s*"
-    return re.sub(pattern, "", text).strip()
+    text = _REUTERS_DATELINE.sub("", text)
+    return _REUTERS_MARKER.sub(" ", text).strip()
 
 
 def _load_fake_news_dataframe(dataset_path: Path) -> pd.DataFrame:
@@ -143,8 +151,8 @@ def _load_fake_news_dataframe(dataset_path: Path) -> pd.DataFrame:
                 df[col] = ""
         df["title"] = df["title"].fillna("").astype(str)
         df["text"] = df["text"].fillna("").astype(str)
-
-    true_df["text"] = true_df["text"].apply(_clean_reuters_prefix)
+        # Clean every row whatever its label: inference input is never cleaned per class.
+        df["text"] = df["text"].apply(_clean_reuters_prefix)
 
     df = pd.concat([fake_df, true_df], ignore_index=True)
     df["combined_text"] = (df["title"].str.strip() + " " + df["text"].str.strip()).str.strip()
